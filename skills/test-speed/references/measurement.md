@@ -23,6 +23,7 @@ A change that helps one can hurt another. Fewer, bigger CI jobs reduce queue and
 4. Same command, same directory, same machine, same load. `bench.mjs` records load average and CPU count and warns when load exceeds half the CPUs. On a busy machine, note it in the result rather than discarding it.
 5. A change is real only when the difference exceeds the run-to-run spread of both sides (`bench.mjs --compare` applies this rule). Otherwise report "within noise".
 6. Gate for keeping a change: faster beyond noise, and at least 5% or 1s on the target clock, whichever is smaller. Smaller wins are kept only when they cost nothing in clarity.
+7. A change that only removes work (imports, setup, fixtures) is also measured on the files it affects, run on their own. It is kept when their wall or summed collect/setup time drops beyond noise and by at least 5%, even if the target clock cannot resolve it. Example: moving one helper out of a module that eagerly loaded a large dataset cut five files from 5.7s to 2.9s wall and 25.8s to 12.5s summed collect, while the package wall clock (70s, 7s spread on a loaded machine) showed nothing.
 
 ## What each runner can emit
 

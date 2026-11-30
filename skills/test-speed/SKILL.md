@@ -30,7 +30,7 @@ Scope is speed. Duplicate tests, vacuous assertions and missing coverage are sep
 - Never loosen an assertion, widen a timeout, or weaken a timing guard to save time. If the project documents its timing guards, follow that document.
 - One lever per change. Measure before and after with `scripts/bench.mjs`. A change that is within noise is reverted and logged as tried.
 - The suite is green before the change and after it. A flaky baseline is reported first, not optimised around.
-- Coverage is the safety net. Run `scripts/coverage-diff.mjs` for any change that touches tests, test setup, mocks, isolation or source; a non-zero result blocks the change until each lost line is explained and the user accepts it.
+- Coverage is the safety net. Run `scripts/coverage-diff.mjs` for any change that touches tests, test setup, mocks, isolation or source; a non-zero result blocks the change until each lost line is explained and the user accepts it. `coverage-diff` compares by line number, so a file whose code moved reports false losses: check those files by line content (uncovered source lines after that were covered before) and confirm the moved code is covered in its new file.
 - The test count from the runner is the same before and after, unless the change deliberately splits or merges files and the totals still match.
 - Follow the repo's branch, commit and CI rules. Do not push or open PRs unless the user asks.
 
@@ -90,9 +90,13 @@ For each candidate, in order:
 1. Make the change on a working branch.
 2. Run the affected tests; all green.
 3. For isolation, pool or parallelism changes, run 3 more times in shuffled order (`--sequence.shuffle --sequence.seed=<n>` in Vitest, `--repeat-each=3` in Playwright, `-shuffle=on` in Go). Any new failure is a shared-state bug: fix it as part of the lever, or revert.
-4. Benchmark: `bench.mjs --label <lever> --out .test-speed/bench-<lever>.json -- <same command>`, then `bench.mjs --compare .test-speed/bench-base.json .test-speed/bench-<lever>.json`.
+4. Benchmark: `bench.mjs --label <lever> --out .test-speed/bench-<lever>.json -- <same command>`, then `bench.mjs --compare .test-speed/bench-base.json .test-speed/bench-<lever>.json`. Also time the files the lever affects on their own (the files that import a module it removes, or that use the setup it changes), before and after, with the timing reporter: their wall time and summed `collect`/`setup` time. A file that is not on the long tail cannot move the package wall clock however much it improves, and on a noisy machine the package clock cannot resolve a few seconds either.
 5. When the lever touched tests, setup, mocks, isolation or source: collect coverage again and run `coverage-diff.mjs <before> <after>`.
-6. Keep the change when it is faster beyond noise, meets the gain gate (at least 5% or 1s on the target clock, whichever is smaller), has no coverage loss and the same test count. Otherwise revert it and log it as tried, with the numbers.
+6. Keep the change when it has no coverage loss, the same test count, and either:
+   - it is faster beyond noise on the target clock and meets the gain gate (at least 5% or 1s, whichever is smaller), or
+   - it only removes work (an import, a setup step, a fixture build) without changing what any test asserts, and it cuts the affected files' wall or summed collect/setup time beyond noise and by at least 5%. Summed CPU time matters on CI runners with fewer cores, and the saving reaches the target clock once the long tail is fixed.
+
+   Otherwise revert it and log it as tried, with the numbers. Record which clock the decision used.
 7. A kept lever becomes the new baseline for the next one.
 8. Commit per lever when the user wants commits, with the before and after medians in the message body.
 
