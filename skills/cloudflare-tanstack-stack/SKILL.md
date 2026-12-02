@@ -16,7 +16,7 @@ description: >-
 license: MIT
 metadata:
   author: lecstor
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Cloudflare + TanStack Start Stack Gotchas
@@ -38,8 +38,9 @@ Load only the references relevant to the files or failure mode in front of you:
   (`src/start.ts`), `visibilitychange` settle delays, `defaultErrorComponent`,
   unawaited `router.invalidate()`, `__root.tsx` loader resilience, exported
   route components breaking code-splitting, React 19 pre-hydration form/click
-  testing, E2E against `vite preview`, and unit-testing inline API route
-  handlers.
+  testing, E2E against `vite preview`, unit-testing inline API route handlers,
+  `POST`-only API routes returning `200 text/html` (`defineApiHandlers`), and
+  repeated query params (`ba_param`) / dotted virtual route paths.
 - [`references/vite-stylex-monorepo.md`](./references/vite-stylex-monorepo.md)
   — StyleX Vite CSS aggregation (`app.css` entry), unminified production StyleX
   CSS (`lightningcssOptions`), Vitest `@stylexjs/babel-plugin` + matching
@@ -53,7 +54,8 @@ Load only the references relevant to the files or failure mode in front of you:
   account-global rate-limit `namespace_id`s, Hibernatable DO WebSockets
   (bfcache `pageshow`, `online` gating, `"pong"` filtering, 128 KiB storage
   chunking + `await flush()`), build-time version stamps, Email Sending,
-  Cloudflare Access blocking staging webhooks, RUM noise, and Basin SQL quirks.
+  Cloudflare Access blocking staging webhooks, RUM noise, Basin SQL quirks,
+  self-zone `fetch()` error `1042`, and Workers Cache ignoring `Vary: Accept`.
 - [`references/d1-drizzle.md`](./references/d1-drizzle.md)
   — D1's 100-bound-parameter cap, `json_each` single-param ID lists,
   `chunkRowsForD1` + capped local D1 test shim, remote D1 table rebuilds
@@ -65,7 +67,9 @@ Load only the references relevant to the files or failure mode in front of you:
   — Keeping `better-auth` strictly server-only (Zod 3/4 hydration crashes),
   `Referrer-Policy: same-origin` (`Origin: null` 403s), `trustedOrigins`,
   open-registration rate-limit posture, multi-tenant SQL scoping + 404/403
-  folding, and outbound webhook SSRF checks.
+  folding, outbound webhook SSRF checks, `cf-connecting-ip` rate-limit header
+  on Workers, and MCP OAuth 2.1 CIMD over DCR (`disabledPaths: ["/token"]`,
+  Workers-safe metadata fetch, in-process JWKS + DPoP).
 
 ## Companion Official Skills
 
@@ -153,9 +157,16 @@ Use this as a fast pass across any app on the stack:
    100-param cap, remote table rebuilds routed through D1 Import API with
    leading PRAGMAs, and `ADD COLUMN` FK actions verified by migration replay?
 8. **Auth & security posture:** Are `Referrer-Policy: same-origin` (not
-   `no-referrer`) used on form POST / OAuth consent pages, rate limiters
-   shipped in the same commit as public POST endpoints, and every repository
-   query tenant-scoped with two-tenant isolation tests?
+   `no-referrer`) used on form POST / OAuth consent pages, `ipAddressHeaders:
+   ["cf-connecting-ip"]` set for Better Auth on Workers, rate limiters shipped
+   in the same commit as public POST endpoints, and every repository query
+   tenant-scoped with two-tenant isolation tests?
+9. **API hygiene & MCP OAuth on Workers:** Do `POST`-only `/api/*` routes return
+   JSON `405` (via `defineApiHandlers`) and unmatched `/api/*` paths return JSON
+   `404` (never `200 text/html`)? For MCP OAuth, is CIMD used instead of DCR
+   (`clientPrivileges: () => false`), `/token` disabled, `/oauth/consent` served
+   outside TanStack Router, and JWKS verified in-process (no self-zone `fetch`
+   error `1042`)?
 
 ---
 

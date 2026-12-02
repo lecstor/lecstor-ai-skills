@@ -152,3 +152,31 @@ and verify the built artifact with a post-build `check-build-stamp` script.
   SQL has no Worker binding (query via `fetch()`), performs no implicit casts,
   and requires RFC3339 timestamps with explicit timezone (`2026-12-01T00:00:00Z`),
   tenant + time-range filters, and a `LIMIT`.
+
+---
+
+## 7. Self-zone subrequests fail with error `1042` & Workers Cache ignores `Vary: Accept`
+
+**Trap A — Cloudflare error `1042` on self-zone `fetch()`:** A Worker calling
+`fetch()` against a hostname on its own Cloudflare zone is refused in staging
+and production with error `1042`, while local dev (`vite dev` / Miniflare)
+allows loopback fetches to self. This breaks OAuth JWKS verification pointing at
+`https://<own-host>/api/auth/jwks` and CIMD fetches pointing at self-hosted
+`/oauth/*/client-metadata.json` files.
+
+**Trap B — Workers Cache ignores `Vary: Accept` for non-images:** Cloudflare's
+edge cache does not vary non-image responses on `Accept`. A single URL that
+serves HTML to browsers and `405` (or Markdown) to API/SSE `Accept` headers can
+poison the edge cache for the other caller type.
+
+**Pattern / fix:**
+- Read JWKS in-process from Better Auth (`jwksFetch: async () => auth.api.getJwks()`)
+  with a stable isolate-scoped `jwksCacheKey`, never via a self-URL `fetch()`.
+- Read own-origin static files (e.g. hosted CIMD client metadata under `/oauth/`)
+  from `env.ASSETS.fetch(...)` instead of outbound `fetch()`.
+- Send `Cache-Control: no-store` alongside `Vary: Accept` on any endpoint whose
+  response format or status branches on the `Accept` header (e.g. `GET /mcp`).
+
+**Audit check & guard:**
+- Grep for `jwksUrl` or `fetch(` targeting the app's own canonical origin.
+- Assert `Cache-Control: no-store` in tests for `Accept`-branched handlers.
