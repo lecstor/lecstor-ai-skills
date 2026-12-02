@@ -37,6 +37,7 @@ npx skills update
 | [`bug-hunt`](skills/bug-hunt/SKILL.md) | Read-only codebase audit workflow hunting for real, reproducible defects across 16 concrete bug classes and producing a verified report without modifying code. |
 | [`review-deep`](skills/review-deep/SKILL.md) | Deep, scripted multi-turn review of a GitHub PR or local branch changes (change & flow maps, per-region notes, confirmed findings, and severity triage) via the `claude` CLI. |
 | [`saas-design`](skills/saas-design/SKILL.md) | Design, write, and polish high-converting SaaS landing pages, public interfaces, and try-before-signup onboarding flows without first- or second-order AI slop (includes reference guides and a zero-dependency `slop-check.mjs` audit script). |
+| [`test-speed`](skills/test-speed/SKILL.md) | Measure and reduce the wall-clock time of unit, integration and e2e tests without reducing what they test: runner instrumentation, a timing analyzer, a benchmark harness, a coverage-diff gate and an e2e lint (zero-dependency Node scripts for Vitest, Jest, Playwright, JUnit and Turborepo output), with a ledger for periodic passes. |
 
 ## Repository Structure
 
