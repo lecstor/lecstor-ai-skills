@@ -16,7 +16,7 @@ description: >-
 license: MIT
 metadata:
   author: lecstor
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # Cloudflare + TanStack Start Stack Gotchas
@@ -79,15 +79,15 @@ upstream official skills rather than duplicating them here:
 
 | Layer | Official source | How an agent reaches it |
 | --- | --- | --- |
-| **TanStack Start & Router** | Bundled inside installed `@tanstack/*` packages (TanStack Intent) | Read directly from `node_modules/@tanstack/{react-start,start-client-core,start-server-core,router-core,router-plugin,virtual-file-routes}/skills/**/SKILL.md` (version-matched to the repo, already on disk), or wire into project agent configs with `npx @tanstack/intent@latest install`. |
-| **Cloudflare** (Workers, D1, DO, Wrangler, Email, Frameworks) | `cloudflare/skills` | Use installed `cloudflare`, `workers-best-practices`, `workers-development`, `durable-objects`, `wrangler`, `frameworks-on-cloudflare`, `cloudflare-email-service`, `web-perf` skills. Install if missing: `npx skills add cloudflare/skills`. |
-| **Better Auth** | `better-auth/skills` | Use installed `better-auth-best-practices` skill. Install if missing: `npx skills add better-auth/skills`. |
-| **React Aria** (if paired with StyleX) | `react-aria.adobe.com` | Use installed React Aria skill. Install if missing: `npx skills add https://react-aria.adobe.com`. |
+| **TanStack Start & Router** | Bundled inside installed `@tanstack/*` packages (TanStack Intent) | Read directly from `node_modules/@tanstack/{react-start,start-client-core,start-server-core,router-core,router-plugin,virtual-file-routes}/skills/**/SKILL.md` (version-matched to the repo, already on disk). |
+| **Cloudflare** (Workers, D1, DO, Wrangler, Email, Frameworks) | `cloudflare/skills` (GitHub) | Use already-installed `cloudflare`, `workers-best-practices`, `workers-development`, `durable-objects`, `wrangler`, `frameworks-on-cloudflare`, `cloudflare-email-service`, `web-perf` skills when present. |
+| **Better Auth** | `better-auth/skills` (GitHub) | Use already-installed `better-auth-best-practices` skill when present. |
+| **React Aria** (if paired with StyleX) | React Aria official documentation | Use an already-installed React Aria skill if present, or consult Adobe's official React Aria docs. |
 | **StyleX & Drizzle ORM** | No official vendor skill pack yet | Rely on `references/vite-stylex-monorepo.md`, `references/d1-drizzle.md`, and upstream docs. |
 
-*(The Agent Skills spec does not auto-install transitive skill dependencies, so
-the table above acts as a routing pointer for installed/bundled skills plus the
-install commands when setting up a machine or repo.)*
+*(The Agent Skills spec does not auto-install transitive skill dependencies.
+Agents should use only skills already installed or bundled in `node_modules/`
+and leave installing additional vendor skills to the human operator.)*
 
 ---
 

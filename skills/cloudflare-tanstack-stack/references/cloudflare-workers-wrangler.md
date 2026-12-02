@@ -15,8 +15,9 @@ Always build with `CLOUDFLARE_ENV` set for the target environment:
 CLOUDFLARE_ENV=production vite build && wrangler deploy
 ```
 
-Put these in package scripts (`deploy:staging`, `deploy:production`) and use
-them in CI instead of raw `vite build && wrangler deploy --env ...`.
+Put these in package scripts (`deploy:staging`, `deploy:production`) and run
+them from CI or operator-approved deploy flows (never run unprompted production
+deploys from an agent) instead of raw `vite build && wrangler deploy --env ...`.
 
 **Audit check & guard:**
 - Inspect `package.json` and `.github/workflows/*.yml`: every non-local deploy

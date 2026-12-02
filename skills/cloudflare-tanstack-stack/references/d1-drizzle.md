@@ -65,6 +65,11 @@ not survive across chunks — and explicit `BEGIN`/`COMMIT` statements are
 rejected by the Import API.
 
 **Pattern / fix:**
+- **Keep remote migrations in CI or operator-approved runs, and take a recovery
+  bookmark first:** before any remote table rebuild, capture a Cloudflare D1
+  Time Travel bookmark (`wrangler d1 time-travel info <db>`) so the database can
+  be restored (`wrangler d1 time-travel restore <db> --bookmark <bookmark>`) if
+  a verification check fails. Never run remote D1 migrations unprompted.
 - Route table-recreation migrations (any migration containing a `__new_` rebuild
   `DROP TABLE`) through the **D1 Import API** and prepend **both** PRAGMAs as
   the very first two statements of the uploaded SQL file:
