@@ -187,3 +187,54 @@ type narrowing in one place and invokes the handler directly inside
 `setEnv(fakeEnv, () => POST(request))` (`AsyncLocalStorage` env, no router or
 dev server needed). Give even thin delegating route shells one wiring test so a
 copy-pasted handler calling the wrong delegate/secret fails immediately.
+
+---
+
+## 9. `POST`-only API routes return `200 text/html` on `GET`/`HEAD` (and unmatched `/api/*` renders HTML)
+
+**Trap:** In TanStack Start, a route whose `server.handlers` defines only `POST`
+(or `POST` + `OPTIONS`) falls through to SSR HTML rendering (`200 text/html`)
+when hit with `GET` or `HEAD`. Similarly, unmatched `/api/*` paths fall through
+to the HTML app shell instead of returning JSON `404`. Clients and AI agents
+probing an endpoint see an HTML page and assume no API exists.
+
+**Pattern / fix:**
+- Wrap every `/api/*` route's `server.handlers` in a client-safe helper
+  (`defineApiHandlers`) that registers `GET` and `HEAD` fallbacks returning HTTP
+  `405` JSON (`Cache-Control: no-store`, `Allow: <declared methods>`) whenever
+  `GET` is not explicitly defined.
+- Add a JSON `404` catch-all for unmatched `/api/*` paths (excluding
+  `/api/auth/*`).
+
+**Audit check & guard:**
+- Check every file under `src/routes/api/` for `POST`-only `server.handlers`
+  without `defineApiHandlers` or an explicit `GET` handler.
+- Add route tests asserting `GET` on every `POST`-only API route returns `405`
+  JSON with an `Allow` header, and `GET /api/does-not-exist` returns `404` JSON.
+
+---
+
+## 10. Repeated query params (`ba_param`) mangled on hydration & bare dots in virtual routes
+
+**Trap A — Repeated query params break signed OAuth queries:** Better Auth's
+OAuth consent redirect signs repeated `ba_param` query parameters. TanStack
+Router parses and re-serializes search params on hydration, collapsing repeated
+keys into a JSON array so posting the query back fails `invalid_signature`.
+
+**Trap B — Bare dots in `@tanstack/virtual-file-routes`:** A bare `.` in
+`route("/llms.txt", ...)` is a path separator to the route generator and
+silently builds and deploys at `/llms/txt` instead of `/llms.txt`.
+
+**Pattern / fix:**
+- Serve `/oauth/consent` directly from `server.ts` ahead of TanStack Router (or
+  read raw `request.url` / `window.location.search` verbatim via an isomorphic
+  helper, never `location.searchStr`).
+- For dotted machine-readable endpoints (`/llms.txt`, `/llms-full.txt`,
+  `/robots.txt`, `/sitemap.xml`, `/openapi.json`, `/.well-known/*`), either
+  intercept them in a fast path in `server.ts` ahead of TanStack Router or
+  escape every literal dot as `[.]` (`route("/llms[.]txt", ...)`).
+
+**Audit check & guard:**
+- Grep `src/routes.ts` for unescaped `.` in `route("...", ...)` patterns.
+- Unit-test `/oauth/consent` with repeated `ba_param` query params and assert
+  discovery paths resolve at their exact dotted URLs.

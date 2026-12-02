@@ -84,3 +84,60 @@ token/device endpoints.
 - **SSRF protection on user-supplied webhook URLs:** Reject private, loopback,
   link-local, and cloud-metadata IP ranges plus non-HTTPS URLs in production
   before making outbound `fetch()` calls from Workers.
+
+---
+
+## 6. Better Auth rate limiting silently disabled on Cloudflare Workers without `cf-connecting-ip`
+
+**Trap:** On Cloudflare Workers, the real client IP arrives in `CF-Connecting-IP`,
+not `X-Forwarded-For`. Without overriding Better Auth's IP header resolver,
+Better Auth cannot resolve an IP address and silently disables its built-in
+`/api/auth/*` rate limiting in production (while local dev behaves normally).
+
+**Pattern / fix:**
+Set `ipAddressHeaders` outside local dev:
+
+```ts
+advanced: {
+  ...(isLocal ? {} : { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } }),
+}
+```
+
+**Audit check & guard:**
+- Inspect `createAuth` / `betterAuth({ ... })` for `ipAddressHeaders: ["cf-connecting-ip"]`
+  in non-local environments, and keep Cloudflare `ratelimits` bindings in front
+  of `/api/auth/*` as defense in depth.
+
+---
+
+## 7. MCP OAuth 2.1 on Workers: CIMD over DCR, Workers-safe fetch & `disabledPaths: ["/token"]`
+
+**Trap:**
+1. **Dynamic Client Registration (DCR)** is deprecated by the MCP spec and turns
+   OAuth registration into an unauthenticated DB-write / phishing vector.
+2. **`@better-auth/cimd`'s default Node transport** uses Node DNS pinning that
+   does not run on Cloudflare Workers.
+3. **Better Auth's `jwt()` plugin exposes `/token`**, which signs session JWTs
+   with the same key used for OAuth access tokens unless disabled.
+4. **Remote JWKS `fetch()`** to your own hostname hits Cloudflare error `1042`
+   (see [`references/cloudflare-workers-wrangler.md`](./cloudflare-workers-wrangler.md)).
+
+**Pattern / fix:**
+- Use `@better-auth/mcp` + `@better-auth/cimd` (`metadataProfile: "mcp-2026-07-28"`)
+  with `clientPrivileges: () => false` (no DCR), `refreshTokenReuseInterval: 0`,
+  `jwt({ disableSettingJwtHeader: true })`, and `disabledPaths: ["/token"]`.
+- Supply a Workers-safe `fetchClientMetadataResource`: HTTPS-only, no URL
+  credentials, reject IP literals and `localhost` / `.localhost` / `.local` /
+  `.internal` (strip trailing `.` on `url.hostname` first), `GET`/`HEAD` only,
+  `redirect: "manual"`, bounded `AbortSignal.timeout(5_000)`, and `env.ASSETS`
+  fallback for any self-hosted `/oauth/*` client metadata documents.
+- Verify RFC 9068 `at+jwt` tokens in-process with `verifyJwsAccessToken` using
+  `jwksFetch: async () => auth.api.getJwks()` + isolate-scoped `jwksCacheKey`,
+  enforcing `issuer`, `audience`, `typ: "at+jwt"`, `requiredClaims: ["azp", "sub"]`,
+  and `enforceDpopBinding` with `createDpopReplayStore`.
+
+**Audit check & guard:**
+- Verify `disabledPaths: ["/token"]` and `clientPrivileges: () => false` in
+  `betterAuth(...)` config when `jwt()` + `mcp()` are mounted.
+- Unit-test the CIMD fetch transport against `http://`, embedded credentials,
+  `localhost`, `localhost.`, IP literals, `.internal`, and `POST`.
