@@ -190,27 +190,52 @@ copy-pasted handler calling the wrong delegate/secret fails immediately.
 
 ---
 
-## 9. `POST`-only API routes return `200 text/html` on `GET`/`HEAD` (and unmatched `/api/*` renders HTML)
+## 9. `POST`-only API & `/mcp` routes fall through to `200 text/html` or `406` on unhandled methods
 
-**Trap:** In TanStack Start, a route whose `server.handlers` defines only `POST`
-(or `POST` + `OPTIONS`) falls through to SSR HTML rendering (`200 text/html`)
-when hit with `GET` or `HEAD`. Similarly, unmatched `/api/*` paths fall through
-to the HTML app shell instead of returning JSON `404`. Clients and AI agents
-probing an endpoint see an HTML page and assume no API exists.
+**Trap:** In TanStack Start, any route whose `server.handlers` defines only
+`POST` (or `POST` + `OPTIONS`) — **including non-`/api/*` protocol routes like
+root `/mcp` or `/mcp/$slug`, with or without `component`** — falls through to
+SSR `executeRouter` on `GET`, `HEAD`, or `DELETE`:
+- Requests with `Accept: text/html` or `*/*` return **`200 text/html`** (an
+  empty app shell).
+- Requests with a non-HTML `Accept` header (such as an MCP client's `GET` SSE
+  probe with `Accept: text/event-stream`, or `DELETE` with `Accept:
+  application/json`) return **`406 Not Acceptable`** (`{"error":"Only HTML
+  requests are supported here"}`) instead of **`405 Method Not Allowed`**.
+- Unmatched `/api/*` paths similarly fall through to HTML (or `406`) instead of
+  returning JSON `404`.
+
+For stateless MCP Streamable HTTP servers, the spec requires `GET` (SSE probe)
+to return `405` when SSE streaming is unsupported; answering `406` or `200
+text/html` breaks compliant MCP clients.
 
 **Pattern / fix:**
-- Wrap every `/api/*` route's `server.handlers` in a client-safe helper
-  (`defineApiHandlers`) that registers `GET` and `HEAD` fallbacks returning HTTP
-  `405` JSON (`Cache-Control: no-store`, `Allow: <declared methods>`) whenever
-  `GET` is not explicitly defined.
+- Wrap every `POST`-only API/protocol route's `server.handlers` in a client-safe
+  helper (`defineApiHandlers`) that registers `GET`, `HEAD`, **and `ANY`**
+  fallbacks returning HTTP `405` JSON (`Cache-Control: no-store`,
+  `Allow: <declared methods>`) so `DELETE` and other unhandled methods are
+  covered too.
+- For stateless `/mcp` endpoints, **either** intercept `/mcp` in `server.ts`
+  ahead of TanStack Router (handing all methods to the MCP SDK transport or an
+  `Accept`-aware handler) **or** wrap the route in `defineApiHandlers` (with
+  `ANY`).
+- **Do not replace `405` with `200` JSON/HTML on `Accept: text/event-stream`:**
+  keep `405` (`Allow: POST`) whenever `Accept` includes `text/event-stream`. If
+  you serve a setup page on plain non-SSE `GET`, send `Cache-Control: no-store`
+  + `Vary: Accept` (see
+  [`references/cloudflare-workers-wrangler.md`](./cloudflare-workers-wrangler.md)
+  §7) and publish the SEP-2127 Server Card at `<endpoint>/server-card`.
 - Add a JSON `404` catch-all for unmatched `/api/*` paths (excluding
   `/api/auth/*`).
 
 **Audit check & guard:**
-- Check every file under `src/routes/api/` for `POST`-only `server.handlers`
-  without `defineApiHandlers` or an explicit `GET` handler.
-- Add route tests asserting `GET` on every `POST`-only API route returns `405`
-  JSON with an `Allow` header, and `GET /api/does-not-exist` returns `404` JSON.
+- Check **every** route under `src/routes/` (not just `src/routes/api/` —
+  explicitly include `mcp*.tsx`) for `POST`-only `server.handlers` without
+  `defineApiHandlers` (with `ANY`) or a `server.ts` pre-router intercept.
+- Add route/worker tests asserting `GET` (both `*/*` and
+  `Accept: text/event-stream`) and `DELETE` on every `POST`-only API/MCP route
+  return `405` with `Allow: POST` (never `200 text/html` or `406`), and
+  `GET /api/does-not-exist` returns `404` JSON.
 
 ---
 
