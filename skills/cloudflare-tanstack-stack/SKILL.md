@@ -16,7 +16,7 @@ description: >-
 license: MIT
 metadata:
   author: lecstor
-  version: "1.2.1"
+  version: "1.2.2"
 ---
 
 # Cloudflare + TanStack Start Stack Gotchas
@@ -39,7 +39,8 @@ Load only the references relevant to the files or failure mode in front of you:
   unawaited `router.invalidate()`, `__root.tsx` loader resilience, exported
   route components breaking code-splitting, React 19 pre-hydration form/click
   testing, E2E against `vite preview`, unit-testing inline API route handlers,
-  `POST`-only API routes returning `200 text/html` (`defineApiHandlers`), and
+  `POST`-only API & `/mcp` routes returning `200 text/html` or `406`
+  (`defineApiHandlers` + `ANY`, stateless MCP `405` on SSE `GET`), and
   repeated query params (`ba_param`) / dotted virtual route paths.
 - [`references/vite-stylex-monorepo.md`](./references/vite-stylex-monorepo.md)
   — StyleX Vite CSS aggregation (`app.css` entry), unminified production StyleX
@@ -161,12 +162,14 @@ Use this as a fast pass across any app on the stack:
    ["cf-connecting-ip"]` set for Better Auth on Workers, rate limiters shipped
    in the same commit as public POST endpoints, and every repository query
    tenant-scoped with two-tenant isolation tests?
-9. **API hygiene & MCP OAuth on Workers:** Do `POST`-only `/api/*` routes return
-   JSON `405` (via `defineApiHandlers`) and unmatched `/api/*` paths return JSON
-   `404` (never `200 text/html`)? For MCP OAuth, is CIMD used instead of DCR
-   (`clientPrivileges: () => false`), `/token` disabled, `/oauth/consent` served
-   outside TanStack Router, and JWKS verified in-process (no self-zone `fetch`
-   error `1042`)?
+9. **API hygiene & MCP endpoints on Workers:** Do `POST`-only `/api/*` and
+   `/mcp` routes return `405` with `Allow: POST` on `GET`/`HEAD`/`DELETE`
+   (including `Accept: text/event-stream` SSE probes — never `200 text/html` or
+   `406`, via `defineApiHandlers` with `ANY` or a `server.ts` intercept), and do
+   unmatched `/api/*` paths return JSON `404`? For MCP OAuth, is CIMD used
+   instead of DCR (`clientPrivileges: () => false`), `/token` disabled,
+   `/oauth/consent` served outside TanStack Router, and JWKS verified in-process
+   (no self-zone `fetch` error `1042`)?
 
 ---
 
